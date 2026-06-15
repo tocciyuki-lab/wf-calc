@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ワルファリン投与量設定シミュレーター</title>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #334155;
+            --accent: #2563eb;
+            --alert: #b91c1c;
+            --success: #15803d;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: var(--card);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: var(--primary);
+            font-size: 24px;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+        h2 {
+            font-size: 18px;
+            color: var(--primary);
+            margin-top: 25px;
+            border-left: 4px solid var(--accent);
+            padding-left: 10px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group.full-width {
+            grid-column: span 2;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+        select, input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 15px;
+        }
+        select:focus, input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .checkbox-group input {
+            width: auto;
+        }
+        .result-box {
+            background-color: #f1f5f9;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 25px;
+            border-top: 4px solid var(--accent);
+        }
+        .target-display {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--accent);
+            margin-bottom: 15px;
+        }
+        .calc-result {
+            font-size: 16px;
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 8px;
+        }
+        .badge-info { background-color: #64748b; }
+        .alert-text {
+            color: var(--alert);
+            font-weight: bold;
+        }
+        .note {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>ワルファリン投与量設定シミュレーター</h1>
+    <p class="note">※本ツールは提示されたロジックの検証用プロトタイプです。実際の臨床判断は必ず医師が行ってください。</p>
+
+    <h2>1. 患者背景と目標値の設定</h2>
+    <div class="grid">
+        <div class="form-group">
+            <label for="disease">対象疾患・病態</label>
+            <select id="disease" onchange="calculate()">
+                <option value="nvaf">非弁膜症性心房細動 (NVAF)</option>
+                <option value="vaf">弁膜症性心房細動・人工弁（機械弁）</option>
+                <option value="vte">静脈血栓塞栓症 (VTE)</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="age-group">
+            <label for="age">年齢区分</label>
+            <select id="age" onchange="calculate()">
+                <option value="under70">70歳未満</option>
+                <option value="over70">70歳以上</option>
+            </select>
+        </div>
+
+        <div class="form-group full-width" id="risk-group">
+            <div class="checkbox-group" id="nvaf-risk-box">
+                <input type="checkbox" id="high-risk" onchange="calculate()">
+                <label for="high-risk">脳卒中・二次予防などの高リスク例（目標値を2.0～3.0として考慮する）</label>
+            </div>
+            <div class="checkbox-group" id="vte-risk-box" style="display:none;">
+                <input type="checkbox" id="high-bleed" onchange="calculate()">
+                <label for="high-bleed">出血リスクが高い症例（目標値を1.5～2.5とする）</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="result-box" style="margin-top:15px; padding:12px; border-top:none; border-left:4px solid var(--accent);">
+        <div id="target-pt-inr" class="target-display" style="margin:0;">判定された目標PT-INR値: --</div>
+    </div>
+
+    <h2>2. 初期投与量の判定（1～2日目）</h2>
+    <div class="grid">
+        <div class="form-group">
+            <label for="height">身長 [cm]</label>
+            <input type="number" id="height" step="0.1" min="100" max="250" placeholder="例: 165.0" oninput="calculate()">
+        </div>
+        <div class="form-group">
+            <label for="weight">体重 [kg]</label>
+            <input type="number" id="weight" step="0.1" min="20" max="200" placeholder="例: 60.0" oninput="calculate()">
+        </div>
+        <div class="form-group">
+            <label>計算された体表面積 (BSA)</label>
+            <div id="bsa-display" class="calc-result" style="background-color: #f8fafc;">-- m²</div>
+        </div>
+        <div class="form-group">
+            <label>初期投与量（推奨）</label>
+            <div id="initial-dose-result" class="calc-result" style="font-weight:bold; color:var(--primary);">身長・体重を入力してください</div>
+        </div>
+    </div>
+
+    <h2>3. 3日目以降の投与量調整（維持期）</h2>
+    <div class="grid">
+        <div class="form-group">
+            <label for="prev-inr">前回のPT-INR値</label>
+            <input type="number" id="prev-inr" step="0.1" min="0.5" max="10.0" placeholder="例: 1.8" oninput="calculate()">
+        </div>
+        <div class="form-group">
+            <label for="current-inr">当日のPT-INR値</label>
+            <input type="number" id="current-inr" step="0.1" min="0.5" max="10.0" placeholder="例: 2.1" oninput="calculate()">
+        </div>
+        <div class="form-group">
+            <label for="current-dose">現在の投与量 [mg/日]</label>
+            <input type="number" id="current-dose" step="0.25" min="0" placeholder="例: 2.0" oninput="calculate()">
+        </div>
+    </div>
+
+    <div class="result-box">
+        <h3>調整・判定結果</h3>
+        <div id="adjustment-result" class="calc-result">
+            数値を入力すると、ここに調整ロジックの結果が表示されます。
+        </div>
+    </div>
+</div>
+
+<script>
+function calculate() {
+    // 1. 目標PT-INR値の判定
+    const disease = document.getElementById('disease').value;
+    const age = document.getElementById('age').value;
+    const isHighRisk = document.getElementById('high-risk').checked;
+    const isHighBleed = document.getElementById('high-bleed').checked;
+
+    // 表示コントロール
+    if (disease === 'nvaf') {
+        document.getElementById('age-group').style.display = 'block';
+        document.getElementById('nvaf-risk-box').style.display = 'flex';
+        document.getElementById('vte-risk-box').style.display = 'none';
+    } else if (disease === 'vte') {
+        document.getElementById('age-group').style.display = 'none';
+        document.getElementById('nvaf-risk-box').style.display = 'none';
+        document.getElementById('vte-risk-box').style.display = 'flex';
+    } else {
+        document.getElementById('age-group').style.display = 'none';
+        document.getElementById('nvaf-risk-box').style.display = 'none';
+        document.getElementById('vte-risk-box').style.display = 'none';
+    }
+
+    let minTarget = 2.0;
+    let maxTarget = 3.0;
+
+    if (disease === 'nvaf') {
+        if (age === 'under70') {
+            minTarget = 2.0; maxTarget = 3.0;
+        } else { // over70
+            if (isHighRisk) {
+                minTarget = 2.0; maxTarget = 3.0;
+            } else {
+                minTarget = 1.6; maxTarget = 2.6;
+            }
+        }
+    } else if (disease === 'vaf') {
+        minTarget = 2.5; maxTarget = 3.5;
+    } else if (disease === 'vte') {
+        if (isHighBleed) {
+            minTarget = 1.5; maxTarget = 2.5;
+        } else {
+            minTarget = 2.0; maxTarget = 3.0;
+        }
+    }
+
+    document.getElementById('target-pt-inr').innerText = `判定された目標PT-INR値: ${minTarget.toFixed(1)} ～ ${maxTarget.toFixed(1)}`;
+
+    // 2. 身長・体重からのBSA計算と初期投与量の判定
+    const heightInput = document.getElementById('height').value;
+    const weightInput = document.getElementById('weight').value;
+    
+    if (heightInput && weightInput) {
+        const height = parseFloat(heightInput);
+        const weight = parseFloat(weightInput);
+        
+        // 藤本式: BSA = W^0.444 * H^0.663 * 0.008883
+        const bsa = Math.pow(weight, 0.444) * Math.pow(height, 0.663) * 0.008883;
+        
+        document.getElementById('bsa-display').innerText = `${bsa.toFixed(3)} m²`;
+
+        let initDose = "";
+        if (bsa < 1.3) initDose = "1.5 mg / 日";
+        else if (bsa < 1.5) initDose = "2.0 mg / 日";
+        else if (bsa < 1.7) initDose = "2.5 mg / 日";
+        else initDose = "3.0 mg / 日";
+        document.getElementById('initial-dose-result').innerText = initDose;
+    } else {
+        document.getElementById('bsa-display').innerText = "-- m²";
+        document.getElementById('initial-dose-result').innerText = "身長・体重を入力してください";
+    }
+
+    // 3. 3日目以降の調整判定
+    const prevInrInput = document.getElementById('prev-inr').value;
+    const currentInrInput = document.getElementById('current-inr').value;
+    const currentDoseInput = document.getElementById('current-dose').value;
+
+    if (!prevInrInput || !currentInrInput) {
+        document.getElementById('adjustment-result').innerHTML = "前回のPT-INR値と当日のPT-INR値を入力してください。";
+        return;
+    }
+
+    const prevInr = parseFloat(prevInrInput);
+    const currentInr = parseFloat(currentInrInput);
+    const currentDose = currentDoseInput ? parseFloat(currentDoseInput) : null;
+
+    // 計算用補助関数（パーセンテージ増減計算）
+    function getDoseRangeText(minPercent, maxPercent, direction) {
+        // direction: 'increase' (増量), 'reduce' (減量), 'stop' (休薬)
+        if (direction === 'stop') return `<span class="alert-text">休薬を考慮</span>`;
+        if (!currentDose) {
+            const dirText = direction === 'reduce' ? '減量' : '増量';
+            return `${dirText}: ${minPercent}% ～ ${maxPercent}%`;
+        }
+        
+        let factorMin = direction === 'reduce' ? (1 - maxPercent/100) : (1 + minPercent/100);
+        let factorMax = direction === 'reduce' ? (1 - minPercent/100) : (1 + maxPercent/100);
+        
+        let val1 = currentDose * factorMin;
+        let val2 = currentDose * factorMax;
+        
+        const dirLabel = direction === 'reduce' ? '減量' : '増量';
+        return `<span style="font-weight:bold; color:var(--primary);">${val1.toFixed(2)} ～ ${val2.toFixed(2)} mg</span> (${dirLabel}: ${minPercent}～${maxPercent}%)`;
+    }
+
+    const diff = currentInr - prevInr;
+    const absDiff = Math.abs(diff);
+    const isPrevAchieved = (prevInr >= minTarget && prevInr <= maxTarget);
+    
+    let resultHtml = `<strong>【分析】</strong><br>`;
+    resultHtml += `前回INR: ${prevInr} (${isPrevAchieved ? '目標内' : '目標外'}) / 当日INR: ${currentInr} / 差: ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}<br><br>`;
+    resultHtml += `<strong>【推奨される調整方針】</strong><br>`;
+
+    // --- ロジックの修正エリア ---
+    if (!isPrevAchieved) {
+        resultHtml += `<span class="badge badge-info">ロジック 2-1（前回目標外）</span><br>`;
+        
+        if (prevInr < minTarget) {
+            // 【前回が目標値未満（効果不足）だった場合】原則として増量方向
+            if (absDiff < 0.1) {
+                resultHtml += `効果不足かつ変動なし（差0.1未満）: <strong>10～30％ 増量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(10, 30, 'increase')}`;
+            } else if (diff >= 0.1 && diff < 0.4) {
+                resultHtml += `効果不足だが上昇傾向（差+0.1以上+0.4未満）: <strong>同量 ～ 30％ 増量</strong><br>`;
+                resultHtml += `計算値: ${currentDose ? `${currentDose.toFixed(2)} mg (同量) ～ ` : '同量 ～ '}${getDoseRangeText(30, 30, 'increase')}`;
+            } else if (diff >= 0.4 && diff < 0.6) {
+                resultHtml += `効果不足から目標値へ急伸（差+0.4以上+0.6未満）: <strong>同量維持、または臨床像に応じて30％増量</strong><br>`;
+                resultHtml += `計算値(増量の場合): ${getDoseRangeText(30, 30, 'increase')}`;
+            } else if (diff >= 0.6) {
+                resultHtml += `急激な上昇（差+0.6以上）: <strong class="alert-text">安全のため同量維持、または10〜30％ 減量考慮</strong><br>`;
+                resultHtml += `計算値(減量の場合): ${getDoseRangeText(10, 30, 'reduce')}`;
+            } else {
+                // さらに低下している場合
+                resultHtml += `効果不足からさらに低下（陰性変動）: <strong>30～50％ 増量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(30, 50, 'increase')}`;
+            }
+        } else {
+            // 【前回が目標値超過（効きすぎ）だった場合】原則として減量・休薬方向
+            if (absDiff < 0.1) {
+                resultHtml += `効きすぎかつ変動なし（差0.1未満）: <strong>10～30％ 減量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(10, 30, 'reduce')}`;
+            } else if (diff <= -0.1 && diff > -0.4) {
+                resultHtml += `効きすぎだが低下傾向（差-0.1以上-0.4未満）: <strong>同量 ～ 30％ 減量</strong><br>`;
+                resultHtml += `計算値: ${currentDose ? `${currentDose.toFixed(2)} mg (同量) ～ ` : '同量 ～ '}${getDoseRangeText(30, 30, 'reduce')}`;
+            } else if (diff <= -0.4 && diff > -0.6) {
+                resultHtml += `目標値へ向けて急降下（差-0.4以上-0.6未満）: <strong>同量維持、または30％減量</strong><br>`;
+                resultHtml += `計算値(減量の場合): ${getDoseRangeText(30, 30, 'reduce')}`;
+            } else if (diff <= -0.6) {
+                resultHtml += `急激な低下（差-0.6以上）: <strong>状態確認のうえ同量維持、または10〜30％ 増量</strong><br>`;
+                resultHtml += `計算値(増量の場合): ${getDoseRangeText(10, 30, 'increase')}`;
+            } else {
+                // さらに上昇している場合
+                resultHtml += `過剰効果からさらに上昇（陽性変動）: <strong class="alert-text">30％～50％ 減量 または 休薬</strong><br>`;
+                resultHtml += `計算値(減量): ${getDoseRangeText(30, 50, 'reduce')}<br>`;
+                resultHtml += `あるいは: ${getDoseRangeText(0, 0, 'stop')}`;
+            }
+        }
+    } else {
+        // 【前回が目標内だった場合】元のロジックを綺麗に整理
+        const isCurrentAchieved = (currentInr >= minTarget && currentInr <= maxTarget);
+
+        if (isCurrentAchieved) {
+            resultHtml += `<span class="badge badge-info">ロジック 2-2-1（前回目標内 ➔ 当日目標内）</span><br>`;
+            if (diff > -0.2 && diff < 0.2) {
+                resultHtml += `差が±0.2未満（極めて安定）: <strong>同量維持（または10％前後の微調整）</strong><br>`;
+                if(currentDose) {
+                    let d1 = currentDose * 0.9;
+                    let d2 = currentDose * 1.1;
+                    resultHtml += `計算値: <span style="font-weight:bold; color:var(--primary);">${d1.toFixed(2)} ～ ${d2.toFixed(2)} mg</span>`;
+                } else {
+                    resultHtml += `計算値: 10%減量～10%増量`;
+                }
+            } else if (diff <= -0.2) {
+                resultHtml += `目標内だが低下傾向（差 －0.2 以下）: <strong>10～25％ 増量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(10, 25, 'increase')}`;
+            } else if (diff >= 0.2) {
+                resultHtml += `目標内だが上昇傾向（差 ＋0.2 以上）: <strong>10～25％ 減量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(10, 25, 'reduce')}`;
+            }
+        } else {
+            resultHtml += `<span class="badge badge-info">ロジック 2-2-2（前回目標内 ➔ 当日目標外）</span><br>`;
+            if (currentInr > maxTarget) {
+                resultHtml += `当日の値が目標値より高い（逸脱・効きすぎ）: <strong class="alert-text">10～50％ 減量 または 休薬</strong><br>`;
+                resultHtml += `計算値(減量): ${getDoseRangeText(10, 50, 'reduce')}<br>`;
+                resultHtml += `あるいは: ${getDoseRangeText(0, 0, 'stop')}`;
+            } else if (currentInr < minTarget) {
+                resultHtml += `当日の値が目標値より低い（逸脱・効果不足）: <strong>10～50％ 増量</strong><br>`;
+                resultHtml += `計算値: ${getDoseRangeText(10, 50, 'increase')}`;
+            }
+        }
+    }
+
+    document.getElementById('adjustment-result').innerHTML = resultHtml;
+}
+
+// 初期化実行
+calculate();
+</script>
+
+</body>
+</html>
